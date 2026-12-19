@@ -1,0 +1,3 @@
+#!/bin/sh
+# Found after the broken pw-cat next to it; records like the fake pw-cat does.
+exec "$(dirname "$0")/../fake/pw-cat" "$@"

@@ -1,0 +1,26 @@
+#!/usr/bin/env luajit
+-- Stands in for pw-cat: takes stdin at real-time speed and stores it in $FAKE_OUT.raw. No sound.
+local ffi = require("ffi")
+ffi.cdef [[
+struct timespec { long sec, nsec; };
+int clock_gettime(int, struct timespec *); int poll(void *, unsigned long, int);
+long read(int, void *, size_t); int getpid(void);
+]]
+local ts = ffi.new("struct timespec")
+local function now() ffi.C.clock_gettime(1, ts) return tonumber(ts.sec) + tonumber(ts.nsec) / 1e9 end
+local out = os.getenv("FAKE_OUT")
+local raw, log = io.open(out .. ".raw", "wb"), io.open(out .. ".log", "w")
+raw:setvbuf("no")
+log:setvbuf("no")
+log:write("pid ", ffi.C.getpid(), "\nargs ", table.concat(arg, " "), "\n")
+local buffer, due = ffi.new("uint8_t[960]"), nil
+while true do
+  local got = tonumber(ffi.C.read(0, buffer, 960)) -- 10 ms
+  if got <= 0 then break end
+  raw:write(ffi.string(buffer, got))
+  local t = now()
+  due = (due or t) + got / 96000
+  -- A real sound card has about 100 ms of its own buffer; falling behind by more is audible.
+  if t > due + 0.1 then log:write("underrun\n") due = t end
+  if due > t then ffi.C.poll(nil, 0, math.floor((due - t) * 1000)) end
+end
